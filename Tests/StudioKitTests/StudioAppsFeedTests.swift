@@ -52,6 +52,17 @@ final class StudioAppsFeedTests: XCTestCase {
         XCTAssertTrue(StudioApps.others.contains { $0.name == "AS Cleaner" })
     }
 
+    func testTurningTheFeedOffBringsBackTheBuiltInList() async {
+        Server.answer = (200, newApp)
+        _ = await StudioApps.loadOthers()
+        XCTAssertEqual(StudioApps.others.map(\.name), ["New"])
+
+        let url = StudioKit.appsFeedURL
+        defer { StudioKit.appsFeedURL = url }
+        StudioKit.appsFeedURL = nil
+        XCTAssertTrue(StudioApps.others.contains { $0.name == "AS Cleaner" })
+    }
+
     func testBadAnswersAreIgnoredAndNotKept() async {
         for answer in [(404, newApp), (200, "<html>"), (200, #"{"apps":[]}"#)] {
             Server.answer = answer

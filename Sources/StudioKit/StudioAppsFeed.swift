@@ -30,7 +30,8 @@ enum StudioAppsFeed {
     static var cacheURL = URL.cachesDirectory.appending(path: "studio-apps.json")
 
     static var cached: [StudioApp]? {
-        (try? Data(contentsOf: cacheURL)).flatMap(decode)
+        guard StudioKit.appsFeedURL != nil else { return nil }
+        return (try? Data(contentsOf: cacheURL)).flatMap(decode)
     }
 
     /// Loads the list and keeps it for the next launch. Returns `nil` when there is no usable answer.
