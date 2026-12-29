@@ -19,6 +19,7 @@ struct StudioAppDetailView: View {
     init(app: StudioApp) {
         self.app = app
         _icon = State(initialValue: UIImage(named: app.iconName, in: .module, with: nil))
+        _screenshots = State(initialValue: (app.detail?.screenshots ?? 0) > 0 ? nil : [])
     }
 
     var body: some View {
