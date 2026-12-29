@@ -11,6 +11,21 @@ public struct StudioApp: Identifiable, Hashable, Sendable {
     var minimumOS = 17
     /// Region codes of the stores that carry the app, or `nil` when every store does.
     var regions: Set<String>?
+    /// What the app's own page shows. Without it a tap opens the App Store straight away.
+    var detail: Detail?
+
+    struct Detail: Hashable, Sendable, Decodable {
+        struct Feature: Hashable, Sendable, Decodable {
+            /// SF Symbol name.
+            let symbol: String
+            let title: String
+            let text: String
+        }
+
+        let features: [Feature]
+        /// How many `shots/<app id>-<number>.jpg` files the site has, counted from 1.
+        let screenshots: Int
+    }
 
     public var storeURL: URL { URL(string: "https://apps.apple.com/app/id\(id)")! }
     /// Image set name in the package asset catalog.
@@ -41,14 +56,24 @@ public enum StudioApps {
 
     /// Every app this device can install, except the running one.
     public static var others: [StudioApp] {
+        installable(from: StudioAppsFeed.cached ?? all)
+    }
+
+    /// `others` from a fresh copy of the list, or `nil` when the site gives no usable answer.
+    static func loadOthers() async -> [StudioApp]? {
+        await StudioAppsFeed.load().map(installable)
+    }
+
+    private static func installable(from apps: [StudioApp]) -> [StudioApp] {
         others(
+            in: apps,
             than: Bundle.main.bundleIdentifier,
             region: Locale.current.region?.identifier,
             osVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         )
     }
 
-    static func others(than bundleID: String?, region: String?, osVersion: Int) -> [StudioApp] {
-        all.filter { $0.bundleID != bundleID && $0.isAvailable(region: region, osVersion: osVersion) }
+    static func others(in apps: [StudioApp] = all, than bundleID: String?, region: String?, osVersion: Int) -> [StudioApp] {
+        apps.filter { $0.bundleID != bundleID && $0.isAvailable(region: region, osVersion: osVersion) }
     }
 }
