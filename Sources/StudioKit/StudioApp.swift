@@ -7,10 +7,21 @@ public struct StudioApp: Identifiable, Hashable, Sendable {
     public let bundleID: String
     public let name: String
     public let blurb: String
+    /// First iOS version the app installs on.
+    var minimumOS = 17
+    /// Region codes of the stores that carry the app, or `nil` when every store does.
+    var regions: Set<String>?
 
     public var storeURL: URL { URL(string: "https://apps.apple.com/app/id\(id)")! }
     /// Image set name in the package asset catalog.
     public var iconName: String { "icon-\(id)" }
+
+    /// Whether someone in `region` on iOS `osVersion` can install the app.
+    func isAvailable(region: String?, osVersion: Int) -> Bool {
+        guard osVersion >= minimumOS else { return false }
+        guard let regions else { return true }
+        return region.map(regions.contains) ?? false
+    }
 }
 
 public enum StudioApps {
@@ -21,11 +32,23 @@ public enum StudioApps {
         .init(id: "6760897608", bundleID: "com.as.rock.scanner.ai", name: "AS Rock ID", blurb: "Identify rocks with AI"),
         .init(id: "6760654834", bundleID: "com.as.croncraft.app", name: "CronCraft", blurb: "Visual cron builder"),
         .init(id: "6763884150", bundleID: "com.as.ios.receiptrescue", name: "Receipt Rescue", blurb: "AI receipt tracker"),
-        .init(id: "6788262183", bundleID: "com.as.familybrief", name: "FamilyBrief", blurb: "Private family planner"),
+        .init(id: "6788262183", bundleID: "com.as.familybrief", name: "FamilyBrief", blurb: "Private family planner", minimumOS: 26),
         .init(id: "6791677299", bundleID: "com.as.pocketpos", name: "PocketPOS", blurb: "Offline point of sale"),
         .init(id: "6804779818", bundleID: "com.as.ios.partygame", name: "Party Games", blurb: "22 games, one phone"),
+        .init(id: "6823268520", bundleID: "com.as.lightly.ios", name: "Lightly", blurb: "Private drink tracker", minimumOS: 26),
+        .init(id: "6838194229", bundleID: "com.as.namewise.ios", name: "Namewise", blurb: "Name change after marriage", minimumOS: 26, regions: ["US"]),
     ]
 
-    /// Everyone except the running app.
-    public static var others: [StudioApp] { all.filter { $0.bundleID != Bundle.main.bundleIdentifier } }
+    /// Every app this device can install, except the running one.
+    public static var others: [StudioApp] {
+        others(
+            than: Bundle.main.bundleIdentifier,
+            region: Locale.current.region?.identifier,
+            osVersion: ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        )
+    }
+
+    static func others(than bundleID: String?, region: String?, osVersion: Int) -> [StudioApp] {
+        all.filter { $0.bundleID != bundleID && $0.isAvailable(region: region, osVersion: osVersion) }
+    }
 }
