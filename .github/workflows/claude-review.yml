@@ -1,0 +1,74 @@
+name: Claude review
+
+# Comment "/review" on a pull request to get one review.
+# Runs on the organization's ANTHROPIC_API_KEY, never on push or open.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  review:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      github.event.comment.user.login == 'AmirDaliri' &&
+      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review '))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: claude-review-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+    steps:
+      - name: Show that the review started
+        run: gh api "repos/$REPO/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes --silent || true
+
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            Review pull request #${{ github.event.issue.number }} in ${{ github.repository }}.
+            The working tree is the head of the pull request.
+
+            Read the description with `gh pr view` and the change with `gh pr diff`.
+            Read the code around the change before you judge it, and follow CLAUDE.md if there is one.
+
+            Look for real problems the change causes: wrong behaviour, crashes, data loss,
+            races, broken purchases or subscriptions, privacy and security mistakes, leaked secrets.
+            Check each finding against the code and drop it if you cannot name the case that fails.
+            Leave out style, praise and problems that were there before.
+
+            Post each finding as an inline comment on its line, with the case that fails and the fix.
+            Then post exactly one summary with `gh pr comment`: the number of findings, the most
+            serious one, and whether the pull request is safe to merge. If there are none, say so.
+            Do not change any file.
+          claude_args: |
+            --model claude-opus-5-6
+            --max-turns 60
+            --max-budget-usd 5
+            --disallowedTools "Edit,Write,NotebookEdit"
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
+
+      - name: Say that the review failed
+        if: failure() || cancelled()
+        run: |
+          out="$RUNNER_TEMP/claude-execution-output.json"
+          why=$(jq -r '[.. | objects | select(.type? == "result")] | last | select(.is_error) | .result // .subtype // empty' "$out" 2>/dev/null | head -c 500 || true)
+          printf 'The review did not finish. %s\n\nLog: %s\n' "$why" "$GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID" > "$RUNNER_TEMP/failed.md"
+          gh pr comment "$PR" --repo "$REPO" --body-file "$RUNNER_TEMP/failed.md"

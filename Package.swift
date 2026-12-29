@@ -13,5 +13,6 @@ let package = Package(
             name: "StudioKit",
             resources: [.process("Resources")]
         ),
+        .testTarget(name: "StudioKitTests", dependencies: ["StudioKit"]),
     ]
 )
