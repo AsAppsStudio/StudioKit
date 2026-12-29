@@ -1,9 +1,15 @@
 name: Claude review
 
-# Comment "/review" on a pull request to get one review.
-# Runs on the organization's ANTHROPIC_API_KEY, never on push or open.
+# Reviews a pull request once when it opens or leaves draft.
+# Comment "/review" on it to get another review. A push does not start one.
+# Runs on the organization's ANTHROPIC_API_KEY.
 
 on:
+  pull_request:
+    types: [opened, ready_for_review]
+    paths-ignore:
+      - .github/workflows/claude-review.yml
+      - "**/Package.resolved"
   issue_comment:
     types: [created]
 
@@ -12,10 +18,15 @@ permissions: {}
 jobs:
   review:
     if: >-
+      (github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.login == 'AmirDaliri' &&
+      github.event.pull_request.head.repo.full_name == github.repository) ||
+      (github.event_name == 'issue_comment' &&
       github.event.issue.pull_request &&
       github.event.issue.state == 'open' &&
       github.event.comment.user.login == 'AmirDaliri' &&
-      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review '))
+      (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ')))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -23,19 +34,20 @@ jobs:
       pull-requests: write
       issues: write
     concurrency:
-      group: claude-review-${{ github.event.issue.number }}
+      group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      PR: ${{ github.event.issue.number }}
+      PR: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
       - name: Show that the review started
+        if: github.event_name == 'issue_comment'
         run: gh api "repos/$REPO/issues/comments/${{ github.event.comment.id }}/reactions" -f content=eyes --silent || true
 
       - uses: actions/checkout@v6
         with:
-          ref: refs/pull/${{ github.event.issue.number }}/head
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/head
           fetch-depth: 0
 
       - uses: anthropics/claude-code-action@v1
@@ -43,7 +55,7 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
           prompt: |
-            Review pull request #${{ github.event.issue.number }} in ${{ github.repository }}.
+            Review pull request #${{ github.event.pull_request.number || github.event.issue.number }} in ${{ github.repository }}.
             The working tree is the head of the pull request.
 
             Read the description with `gh pr view` and the change with `gh pr diff`.
